@@ -6,6 +6,8 @@ Release rhythm: changes are merged as they are done without changing VERSION, an
 
 ## Unreleased
 
+## 0.6.1 (2026-12-08)
+
 **Bug/Fix**
 - ESPN injuries and transactions now come from site.web.api.espn.com (site.api.espn.com started refusing some requests). If a server refuses a feed (HTTP 403) or asks to slow down (429), NHLDash stops asking for that feed until restart and shows it on the traffic page, instead of trying again.
 
