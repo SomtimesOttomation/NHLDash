@@ -36,7 +36,7 @@ $script:WorkerHandle = $null
 
 $script:NhlApi = 'https://api-web.nhle.com/v1/'
 $script:NhlStats = 'https://api.nhle.com/stats/rest/en/'
-$script:Espn = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/'
+$script:Espn = 'https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl/'
 $script:LogoBase = 'https://assets.nhle.com/logos/nhl/svg/'
 $script:MoneyPuck = 'https://moneypuck.com/moneypuck/playerData/seasonSummary/'
 
@@ -320,6 +320,12 @@ $script:WorkerScript = {
             if ($item.Sync -and $Shared.SyncCancel) { continue }
             if ($item.Kind -eq 'syncboxes') { Add-SyncBoxes $item; continue }
             if ($item.Kind -eq 'syncpack') { Save-SeasonPack; continue }
+            if ($Shared.Refused.ContainsKey($item.Key)) {
+                # the server refused this feed (403/429): never ask again this session, just repeat the reason
+                $r = $Shared.Refused[$item.Key]
+                $Out.Enqueue('{"event":"data","data":{"key":' + (ConvertTo-Json $item.Key) + ',"ok":false,"error":' + (ConvertTo-Json -InputObject ([string]$r.message) -Compress) + '}}')
+                continue
+            }
             if ($item.Delay) { Start-Sleep -Milliseconds ([int]$item.Delay) }
             $Shared.Requests++
             $hostName = ([uri]$item.Url).Host
@@ -371,6 +377,15 @@ $script:WorkerScript = {
                 try { $hn = ([uri]$item.Url).Host; if ($Shared.ByHost.ContainsKey($hn)) { $Shared.ByHost[$hn].errors++ }; [void]$Shared.Last.Insert(0, @{ at = (Get-Date).ToString('o'); key = $item.Key; host = $hn; bytes = 0; ms = 0; ok = $false }) } catch { }
                 $msg = $_.Exception.Message
                 if ($_.Exception.InnerException) { $msg = $_.Exception.InnerException.Message }
+                # 403 (refused) or 429 (too many requests): stop this feed for the session, no retries
+                $code = 0; $ex = $_.Exception
+                while ($ex) { if ($ex -is [Net.WebException] -and $ex.Response) { $code = [int]$ex.Response.StatusCode; break }; $ex = $ex.InnerException }
+                if ($code -eq 403 -or $code -eq 429) {
+                    $hn2 = try { ([uri]$item.Url).Host } catch { '' }
+                    $why = if ($code -eq 403) { 'refused the request (HTTP 403)' } else { 'asked NHLDash to slow down (HTTP 429)' }
+                    $msg = "$hn2 $why. NHLDash has stopped asking for this feed until it is restarted. If you use a VPN, try without it."
+                    $Shared.Refused[$item.Key] = @{ key = $item.Key; host = $hn2; status = $code; at = (Get-Date).ToString('o'); message = $msg }
+                }
                 $Shared.LastError = $msg
                 $Out.Enqueue('{"event":"data","data":{"key":' + (ConvertTo-Json $item.Key) + ',"ok":false,"error":' + (ConvertTo-Json -InputObject ([string]$msg) -Compress) + '}}')
             }
@@ -534,7 +549,7 @@ function Invoke-NhlHeadlessSync {
         if (-not (Test-Path $script:CacheDir)) { New-Item -ItemType Directory -Path $script:CacheDir -Force | Out-Null }
         $script:Ctx = $ctx
         $script:Shared = [hashtable]::Synchronized(@{ Quit = $false; Halted = $false; Gen = 0; Live = 0; Requests = 0; Bytes = [long]0; Errors = 0; LastError = $null
-            Pending = [hashtable]::Synchronized(@{}); Skip = [hashtable]::Synchronized(@{}); ByHost = [hashtable]::Synchronized(@{}); Last = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)); Started = Get-Date; TodayKey = ''; ExitWhenIdle = $true })
+            Pending = [hashtable]::Synchronized(@{}); Skip = [hashtable]::Synchronized(@{}); Refused = [hashtable]::Synchronized(@{}); ByHost = [hashtable]::Synchronized(@{}); Last = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)); Started = Get-Date; TodayKey = ''; ExitWhenIdle = $true })
         $script:Queue = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
         $script:Out = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
         [void](Start-SeasonSync $true)
@@ -582,7 +597,7 @@ function Initialize-Dash {
     $script:Settings = Read-Settings
     $script:Shared = [hashtable]::Synchronized(@{
         Quit = $false; Halted = $false; Gen = 0; Live = 0; Requests = 0; Bytes = [long]0; Errors = 0; LastError = $null
-        Pending = [hashtable]::Synchronized(@{}); Skip = [hashtable]::Synchronized(@{}); ByHost = [hashtable]::Synchronized(@{})
+        Pending = [hashtable]::Synchronized(@{}); Skip = [hashtable]::Synchronized(@{}); Refused = [hashtable]::Synchronized(@{}); ByHost = [hashtable]::Synchronized(@{})
         Last = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)); Started = Get-Date; TodayKey = 'score:' + (Get-Date).ToString('yyyy-MM-dd')
     })
     $script:Queue = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
@@ -740,7 +755,7 @@ function Invoke-DashCommand {
                 $s = $script:Shared
                 $hosts = @{}
                 foreach ($h in @($s.ByHost.Keys)) { $hosts[$h] = $s.ByHost[$h] }
-                $obj = @{ uptimeSec = [int]((Get-Date) - $s.Started).TotalSeconds; requests = [int]$s.Requests; bytes = [long]$s.Bytes; errors = [int]$s.Errors; byHost = $hosts; last = @($s.Last.ToArray()) }
+                $obj = @{ uptimeSec = [int]((Get-Date) - $s.Started).TotalSeconds; requests = [int]$s.Requests; bytes = [long]$s.Bytes; errors = [int]$s.Errors; byHost = $hosts; refused = @($s.Refused.Values); last = @($s.Last.ToArray()) }
                 Reply $id (ConvertTo-Json -InputObject $obj -Depth 5 -Compress)
             }
             'cache.clear' {

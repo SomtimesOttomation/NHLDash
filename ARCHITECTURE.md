@@ -22,7 +22,7 @@ All URLs live in `Resolve-DataKey`. Keys the page may ask for:
 - NHL web API (`api-web.nhle.com`): `score:<date>`, `standings`, `leaders`, `goalies`, `box:<id>`, `pbp:<id>`, `sched:<team>`, `team:<team>` (season player stats), `player:<id>`, `plog:<id>`, `week:<monday>`.
 - NHL stats API (`api.nhle.com`): `rookies`. NHL search (`search.d3.nhle.com`): `psearch:<text>` (only when the local index finds fewer than 3).
 - NHL assets: `logo:<team>[:dark]`, `mug:<team>:<id>` (pictures, cached 30 days).
-- ESPN public endpoints: `espn:injuries`, `espn:transactions` (only when those pages are opened).
+- ESPN public endpoints on site.web.api.espn.com (not site.api.espn.com, which refused some requests in Dec 2026): `espn:injuries`, `espn:transactions` (only when those pages are opened). A 403 or 429 stops that feed until restart (`Shared.Refused`, shown on the traffic page).
 - MoneyPuck (opt-in): `mp:teams`, `mp:skaters`, `mp:goalies` (at most every 12 hours, trimmed before the page sees them).
 - Local only: `seasonbox` (all saved finished games in compact form, written by the season sync).
 
