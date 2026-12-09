@@ -13,7 +13,7 @@ league), skater and goalie leaders. Optional advanced stats (xG, shot quality, g
 - **NHL web API** (`api-web.nhle.com`): the NHL's own unofficial, undocumented feed. All URLs live in
   `modules/NHLDash.Host.psm1` > `Resolve-DataKey`, so a change on the NHL side is fixed in one place.
 - **NHL stats API** (`api.nhle.com`): the rookie list.
-- **ESPN** public NHL endpoints: injuries and transactions only, downloaded when those pages are opened.
+- **ESPN** public NHL endpoints (site.web.api.espn.com): injuries and transactions only, downloaded when those pages are opened.
 - **MoneyPuck** (`moneypuck.com/data.htm`): off by default. When turned on (with a warning), the Advanced page downloads
   the published season files, at most every 12 hours, credited on screen. Free for personal, non-commercial use only.
 
